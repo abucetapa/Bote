@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bote, planificador de viajes en grupo</title>
+    <meta name="description" content="Organiza un viaje en grupo y reparte los gastos de forma justa.">
+    <meta name="color-scheme" content="light dark">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Fraunces:opsz,wght,SOFT@9..144,400,100&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <!-- Primer elemento enfocable: salta la cabecera y la navegación (WCAG 2.4.1) -->
+    <a href="#principal" class="skip-link">Saltar navegación</a>
+
+    <header class="cabecera">
+        <h1><a href="#/" class="marca">Bote</a></h1>
+        <!-- Dos landmarks <nav>: el aria-label los distingue en el lector de pantalla. Se ocultan sin sesión -->
+        <nav aria-label="Principal">
+            <ul id="menu"></ul>
+        </nav>
+        <!-- Quién ha entrado y botón Salir; lo rellena app.js -->
+        <div id="sesion" class="sesion"></div>
+        <nav aria-label="Ruta de navegación">
+            <ol id="ruta-nav"></ol>
+        </nav>
+    </header>
+
+    <!-- tabindex="-1" permite llevar el foco aquí con el enlace de salto y al cambiar de vista -->
+    <main id="principal" tabindex="-1"></main>
+
+    <!-- Fuera de <main> para que no se borre al repintar la vista -->
+    <button type="button" id="boton-gasto" class="boton boton-primario boton-fijo" hidden>
+        <span aria-hidden="true">+</span> Añadir gasto
+    </button>
+
+    <!-- Avisos para el lector de pantalla y deshacer al borrar -->
+    <div id="aviso" class="aviso" role="status"></div>
+
+    <dialog id="dialogo-gasto" aria-labelledby="gasto-titulo">
+        <form id="form-gasto" novalidate>
+            <h2 id="gasto-titulo">Añadir gasto</h2>
+
+            <p class="campo">
+                <label for="g-importe">Importe</label>
+                <input id="g-importe" name="importe" inputmode="decimal" autocomplete="off" required>
+            </p>
+            <p class="campo">
+                <label for="g-concepto">Concepto</label>
+                <input id="g-concepto" name="concepto" autocomplete="off" required>
+            </p>
+            <p id="g-resumen" class="ayuda"></p>
+
+            <!-- Ley de Hick: el reparto avanzado está plegado -->
+            <details id="g-mas">
+                <summary>Más opciones: quién paga, reparto, moneda y ticket</summary>
+
+                <p class="campo">
+                    <label for="g-paga">Quién paga</label>
+                    <select id="g-paga" name="paga"></select>
+                </p>
+                <p class="campo">
+                    <label for="g-fecha">Fecha</label>
+                    <input id="g-fecha" name="fecha" type="date" required>
+                </p>
+                <div class="fila">
+                    <p class="campo">
+                        <label for="g-moneda">Moneda</label>
+                        <select id="g-moneda" name="moneda"></select>
+                    </p>
+                    <p class="campo" id="g-cambio-campo" hidden>
+                        <label for="g-cambio">Tipo de cambio</label>
+                        <input id="g-cambio" name="cambio" inputmode="decimal" aria-describedby="g-cambio-ayuda">
+                        <span id="g-cambio-ayuda" class="ayuda"></span>
+                    </p>
+                </div>
+
+                <fieldset id="g-modo">
+                    <legend>Cómo se reparte</legend>
+                    <label class="opcion"><input type="radio" name="modo" value="igual" checked> A partes iguales</label>
+                    <label class="opcion"><input type="radio" name="modo" value="partes"> Por partes (familias: niño = 0,5)</label>
+                    <label class="opcion"><input type="radio" name="modo" value="importes"> Por importes</label>
+                </fieldset>
+
+                <fieldset id="g-entre">
+                    <legend>Entre quién</legend>
+                    <div id="g-personas"></div>
+                </fieldset>
+
+                <div id="g-lineas-bloque">
+                    <div id="g-lineas"></div>
+                    <button type="button" id="g-linea-nueva" class="boton">Añadir línea aparte</button>
+                </div>
+
+                <p class="campo">
+                    <label for="g-ticket">Foto del ticket (opcional)</label>
+                    <input id="g-ticket" type="file" accept="image/*">
+                </p>
+                <div id="g-ticket-vista"></div>
+            </details>
+
+            <div class="acciones">
+                <button type="submit" class="boton boton-primario">Guardar</button>
+                <button type="button" class="boton" data-cerrar>Cancelar</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog id="dialogo-confirmar" aria-labelledby="confirmar-titulo" aria-describedby="confirmar-texto">
+        <h2 id="confirmar-titulo">¿Borrar el gasto?</h2>
+        <p id="confirmar-texto"></p>
+        <div class="acciones">
+            <button type="button" class="boton boton-peligro" id="confirmar-si">Borrar</button>
+            <button type="button" class="boton" data-cerrar>Cancelar</button>
+        </div>
+    </dialog>
+
+    <dialog id="dialogo-ticket" aria-labelledby="ticket-titulo">
+        <h2 id="ticket-titulo">Ticket</h2>
+        <img id="ticket-img" data-src="" alt=""><!-- app.js pone la foto al abrir el diálogo -->
+        <div class="acciones">
+            <button type="button" class="boton" data-cerrar>Cerrar</button>
+        </div>
+    </dialog>
+
+    <footer class="pie">
+        <p>Bote · Prototipo de Diseño, Evaluación y Desarrollo de Interfaces.</p>
+        <p>Los datos se guardan solo en este navegador.</p>
+    </footer>
+
+    <script src="calc.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>

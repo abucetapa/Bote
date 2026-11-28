@@ -1,0 +1,62 @@
+/* Tokens de Bote. Los colores de texto son la paleta del apartado 12 del documento (contrastes WCAG 2.2 AA);
+   las superficies (pozos, campos) son nuevas y están comprobadas contra todos ellos (≥ 4,5:1). */
+
+/* 1rem = 16px; 1em = 1rem; 1ex = 0.5rem; 1ch = 0.5rem; 1vw = 1% de la anchura de la ventana; 1vh = 1% de la altura de la ventana */
+:root {
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.2rem; --text-xl: 1.44rem; --text-2xl: 1.728rem; --text-3xl: 2.074rem;
+  --text-display-s: 1.44rem; --text-display: 1.728rem; --text-section: 1.728rem; --text-title: 1.2rem; --text-lead: 1rem;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
+  --container: 72rem; --gutter: 64px; --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
+  /* Margen lateral común: en pantallas anchas crece el margen, no el contenido */
+  --margen: max(var(--gutter), (100% - var(--container)) / 2);
+  --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
+
+  /* Superficies: papel, pozo, relleno de botón y su paso de hover */
+  --color-paper: #F6F7F9; --color-paper-2: #ECEFF3; --color-paper-3: #E1E6EC; --color-paper-4: #D5DCE4;
+  --color-field: #FBFCFD;
+  /* Texto (documento): principal 14,6:1 · secundario 5,9:1 */
+  --color-ink: #1C2430; --color-ink-2: #34404F; --color-muted: #566070;
+  --color-rule: #D5DBE3;                 /* separadores decorativos */
+  --color-edge: #7A8494;                 /* borde de campos ≥ 3:1 (1.4.11) */
+  --color-accent: #0B6E79; --color-accent-2: #095C66; --color-accent-ink: #FBFCFD; --color-focus: #0B6E79;
+  --color-owed: #176F33;                 /* «te deben», verde: ≥ 4,5:1 sobre todos los fondos claros */
+  --color-owe: #B83A00;                  /* «debes», naranja rojizo: ≥ 4,5:1; los signos y ▲▼ lo distinguen sin color */
+  --color-error: #B42318; --color-error-ink: #FBFCFD;
+  --color-success: #1F7A4D;
+  --color-veil: rgb(28 36 48 / 0.5);
+  --shadow-float: 0 6px 20px rgb(28 36 48 / 0.18);
+
+  --font-display: "Fraunces", Georgia, serif; --font-body: "Atkinson Hyperlegible", ui-sans-serif, system-ui, sans-serif; --font-outlier: var(--font-body);
+  --display-weight: 400;
+  --radius-field: 12px; --radius-card: 16px; --radius-well: 20px; --radius-sheet: 24px; --radius-pill: 999px;
+  --rule-hair: 1px; --shadow-card: none;
+  --tracking-display: -0.02em;
+}
+
+/* Modo oscuro derivado, mismos mínimos: todo ≥ 7:1 salvo el borde de campos (≥ 3,5:1) */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-paper: #12171E; --color-paper-2: #1B222C; --color-paper-3: #2A3340; --color-paper-4: #343F4E;
+    --color-field: #12171E;
+    --color-ink: #E8ECF1; --color-ink-2: #C9D1DC; --color-muted: #AAB4C2;
+    --color-rule: #323C4A;
+    --color-edge: #7D8899;
+    --color-accent: #5CC4CF; --color-accent-2: #7AD0D9; --color-accent-ink: #0D1A1F; --color-focus: #5CC4CF;
+    --color-owed: #00ff0d;
+    --color-owe: #ff4000;
+    --color-error: #FF8F85; --color-error-ink: #12171E;
+    --color-success: #7FD1A4;
+    --color-veil: rgb(0 0 0 / 0.6);
+    --shadow-float: 0 6px 20px rgb(0 0 0 / 0.45);
+  }
+}
+
+/* Exportar en PDF: papel blanco y saldos en tinta, sin depender del color */
+@media print {
+  :root {
+    --color-paper: #FCFDFD; --color-paper-2: #FCFDFD; --color-ink: #1C2430; --color-muted: #34404F;
+    --color-rule: #9AA3B0; --color-owed: #1C2430; --color-owe: #1C2430;
+  }
+}
