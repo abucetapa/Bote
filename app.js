@@ -1,10 +1,11 @@
 /* Bote: prototipo sin servidor. Los datos se guardan en localStorage (un solo dispositivo). */
 const CLAVE = 'bote-v1';
-const VISTAS = { gastos: 'Gastos', saldos: 'Saldos', itinerario: 'Itinerario', grupo: 'Grupo', historial: 'Historial' };
+const VISTAS = { resumen: 'Resumen', gastos: 'Gastos', saldos: 'Saldos', itinerario: 'Itinerario', grupo: 'Grupo', historial: 'Historial' };
 const MONEDAS = ['EUR', 'USD', 'GBP', 'CHF', 'HUF', 'CZK', 'PLN', 'MXN'];
 
 let db = cargar();
 let verPagos = false; // shortcut: se olvida al recargar la página
+let ordenSaldos = 'desc'; // shortcut: se olvida al recargar la página
 
 /* ---------- utilidades ---------- */
 const $ = s => document.querySelector(s);
@@ -27,7 +28,7 @@ const lista = arr => arr.length < 2 ? arr.join('') : arr.slice(0, -1).join(', ')
 
 function cargar() {
     let d;
-    try { d = JSON.parse(localStorage.getItem(CLAVE)) || {}; } catch { d = {}; }
+    try { d = JSON.parse(localStorage.getItem(CLAVE)) || datosEjemplo(); } catch { d = {}; }
     d.trips ||= [];
     d.users ||= [];        // { id, name, guest } o { id, name, email, salt, hash }
     d.session ??= null;    // id del usuario que ha entrado
@@ -86,11 +87,11 @@ function avisar(msg) {
     $('#aviso').textContent = msg;
     temporizador = setTimeout(() => { $('#aviso').textContent = ''; }, 5000);
 }
-function avisoDeshacer(t, e) {
+function avisoDeshacer(msg, datosBoton) {
     clearTimeout(temporizador);
     const aviso = $('#aviso');
-    aviso.innerHTML = `<span>Gasto «${esc(e.concept)}» borrado.</span>
-        <button type="button" class="boton boton-pequeno" data-accion="restaurar" data-id="${e.id}">Deshacer</button>`;
+    aviso.innerHTML = `<span>${esc(msg)}</span>
+        <button type="button" class="boton boton-pequeno" ${datosBoton}>Deshacer</button>`;
     aviso.querySelector('button').focus();
     // No desaparece mientras el usuario lo tiene enfocado o con el ratón encima (2.2.1); también se puede restaurar desde el historial
     const cerrar = () => {
@@ -123,6 +124,11 @@ function resumen(t) {
 }
 
 /* ---------- vistas ---------- */
+// Ojo dentro del campo; tachado mientras la contraseña se ve. El nombre no cambia: aria-pressed dice si está activo
+const botonClave = id => `<button type="button" class="ver-clave" data-accion="ver-clave" aria-controls="${id}" aria-pressed="false" aria-label="Mostrar contraseña" title="Mostrar contraseña">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><line class="tachado" x1="3" y1="3" x2="21" y2="21"/>
+    </svg></button>`;
 function vistaEntrar() {
     const paraUnirse = location.hash.startsWith('#/unirse/');
     return `<section aria-labelledby="t-invitado">
@@ -143,7 +149,7 @@ function vistaEntrar() {
             <div class="campo"><label for="e-clave">Contraseña</label>
                 <div class="clave">
                     <input id="e-clave" type="password" autocomplete="current-password" required>
-                    <button type="button" class="boton boton-pequeno" data-accion="ver-clave" aria-controls="e-clave" aria-pressed="false">Mostrar contraseña</button>
+                    ${botonClave('e-clave')}
                 </div>
             </div>
             <button type="submit" class="boton">Entrar</button>
@@ -158,7 +164,7 @@ function vistaEntrar() {
                 <div class="campo"><label for="r-clave">Contraseña</label>
                     <div class="clave">
                         <input id="r-clave" type="password" autocomplete="new-password" required aria-describedby="r-clave-ayuda">
-                        <button type="button" class="boton boton-pequeno" data-accion="ver-clave" aria-controls="r-clave" aria-pressed="false">Mostrar contraseña</button>
+                        ${botonClave('r-clave')}
                     </div>
                     <span id="r-clave-ayuda" class="ayuda">Mínimo 8 caracteres.</span>
                 </div>
@@ -193,7 +199,7 @@ function vistaUnirse(codigo) {
 
 function vistaInicio() {
     const viajes = db.trips.filter(miPersona).map(t => `<li>
-        <a href="#/viaje/${t.id}/gastos"><strong>${esc(t.name)}</strong></a>
+        <a href="#/viaje/${t.id}/resumen"><strong>${esc(t.name)}</strong></a>
         <p class="detalle">${t.start ? `Del ${fechaLarga(t.start)}${t.end ? ` al ${fechaLarga(t.end)}` : ''}. ` : ''}${t.people.length} ${t.people.length === 1 ? 'persona' : 'personas'}.</p>
     </li>`).join('');
     return `<section aria-labelledby="t-viajes">
@@ -232,7 +238,7 @@ function vistaInicio() {
 
 function vistaGastos(t) {
     const activos = t.expenses.filter(e => !e.deleted)
-        .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+        .sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
     const dias = [...new Set(activos.map(e => e.date))];
     const listaDias = dias.map(d => `<h3><time datetime="${d}">${fechaLarga(d)}</time></h3>
         <ul class="lista">${activos.filter(e => e.date === d).map(e => itemGasto(t, e)).join('')}</ul>`).join('');
@@ -269,9 +275,17 @@ function itemGasto(t, e) {
     </li>`;
 }
 
+const textoOrden = () => `<span aria-hidden="true">${ordenSaldos === 'desc' ? '▼' : '▲'}</span> Orden: ${ordenSaldos === 'desc' ? 'a quien más le deben primero' : 'quien más debe primero'}`;
+
+function listaSaldos(t, bal) {
+    const signo = ordenSaldos === 'desc' ? -1 : 1;
+    const gente = [...t.people].sort((a, b) => signo * ((bal[a.id] || 0) - (bal[b.id] || 0)));
+    return gente.map(p => `<li class="fila-cabeza"><span>${esc(p.name)}${p.id === t.me ? ' (tú)' : ''}</span> ${textoSaldo(bal[p.id] || 0, t.currency, false)}</li>`).join('');
+}
+
 function vistaSaldos(t) {
     const bal = balances(t), pagos = settle(bal);
-    const personas = t.people.map(p => `<li class="fila-cabeza"><span>${esc(p.name)}${p.id === t.me ? ' (tú)' : ''}</span> ${textoSaldo(bal[p.id] || 0, t.currency, false)}</li>`).join('');
+    const personas = listaSaldos(t, bal);
     const hechos = [...t.payments].reverse().map(p => `<li>
         <p class="fila-cabeza"><span>${esc(nombre(t, p.from))} pagó a ${esc(nombre(t, p.to))}</span> <span class="importe">${dinero(p.amount, t.currency)}</span></p>
         <p class="detalle"><time datetime="${p.at}">${momento(p.at)}</time></p>
@@ -297,7 +311,8 @@ function vistaSaldos(t) {
         </div>
         <div class="principal">
             <h3>Saldo de cada persona</h3>
-            <ul class="lista">${personas}</ul>
+            <p class="no-imprimir"><button type="button" class="boton boton-pequeno" data-accion="orden-saldos">${textoOrden()}</button></p>
+            <ul class="lista" id="saldos-personas">${personas}</ul>
 
             ${pagos.length ? `
             <p class="no-imprimir">
@@ -315,13 +330,71 @@ function vistaSaldos(t) {
     </section>`;
 }
 
+const mapa = p => p.address ? `<p><a class="enlace-suelto" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.address)}" target="_blank" rel="noopener">${esc(p.address)}<span class="sr-only"> (abre el mapa en otra pestaña)</span></a></p>` : '';
+const entre = (a, b) => Math.round((aFecha(b) - aFecha(a)) / 864e5);
+const masDias = (iso, n) => { const f = aFecha(iso); f.setDate(f.getDate() + n); return f.toLocaleDateString('sv'); };
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+
+function vistaResumen(t) {
+    const hoyIso = hoy(), base = `#/viaje/${t.id}`;
+    const plan = [...t.plan].sort((a, b) => a.date.localeCompare(b.date) || (a.time || '').localeCompare(b.time || ''));
+    const proximos = plan.filter(p => p.date >= hoyIso);
+    const cuando = d => d === hoyIso ? 'Hoy' : d === masDias(hoyIso, 1) ? 'Mañana'
+        : aFecha(d).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' });
+
+    let estado = '';
+    if (t.start) {
+        const fin = t.end || t.start, total = entre(t.start, fin) + 1;
+        estado = hoyIso < t.start ? (entre(hoyIso, t.start) === 1 ? 'Empieza mañana.' : `Faltan ${entre(hoyIso, t.start)} días.`)
+            : hoyIso > fin ? 'El viaje ya terminó.' : total === 1 ? 'Es hoy.' : `Hoy es el día ${entre(t.start, hoyIso) + 1} de ${total}.`;
+    }
+    const fechas = !t.start ? '' : t.end && t.end !== t.start ? `Del ${fechaLarga(t.start)} al ${fechaLarga(t.end)}. ` : `El ${fechaLarga(t.start)}. `;
+
+    const lista5 = proximos.slice(0, 5).map(p => `<li>
+        <p class="fila-cabeza"><strong>${esc(p.title)}</strong>
+            <span class="importe"><time datetime="${p.date}${p.time ? `T${p.time}` : ''}">${cuando(p.date)}${p.time ? `, ${p.time}` : ''}</time></span></p>
+        ${mapa(p)}
+    </li>`).join('');
+    const planes = lista5 ? `<ul class="lista">${lista5}</ul>`
+        : `<p class="vacio">${plan.length ? 'No quedan planes por delante.' : 'Todavía no hay planes.'} <a href="${base}/itinerario">${plan.length ? 'Ver el itinerario' : 'Añadir el primero en el itinerario'}</a>.</p>`;
+    const verTodo = lista5 ? `<p><a class="enlace-suelto" href="${base}/itinerario">Ver todo el itinerario${proximos.length > 5 ? ` (${plural(proximos.length - 5, 'plan más', 'planes más')})` : ''}</a></p>` : '';
+
+    // Días del calendario: las fechas del viaje o, si no tiene, del primer al último plan
+    const desde = t.start || plan[0]?.date, hasta = t.start ? [t.end || t.start, plan.at(-1)?.date || ''].sort().at(-1) : plan.at(-1)?.date;
+    const dias = desde ? Array.from({ length: Math.min(entre(desde, hasta), 60) + 1 }, (_, i) => masDias(desde, i)) : [];
+    const calendario = dias.map(d => {
+        const n = plan.filter(p => p.date === d).length, f = aFecha(d);
+        const dentro = `<span class="cal-dia">${d === hoyIso ? 'Hoy, ' : ''}${f.toLocaleDateString('es-ES', { weekday: 'short' })}</span>
+            <span class="cal-num">${f.getDate()} ${f.toLocaleDateString('es-ES', { month: 'short' })}</span>
+            <span class="cal-planes">${n ? plural(n, 'plan', 'planes') : 'Sin planes'}</span>`;
+        const hoyAttr = d === hoyIso ? ' aria-current="date"' : '';
+        return `<li>${n ? `<a href="${base}/itinerario/${d}"${hoyAttr}>${dentro}</a>` : `<span${hoyAttr}>${dentro}</span>`}</li>`;
+    }).join('');
+
+    return `<section aria-labelledby="t-resumen" class="vista-dos">
+        <h2 id="t-resumen" tabindex="-1">Resumen de «${esc(t.name)}»</h2>
+        <div class="principal">
+            <p class="estado-viaje">${fechas}${estado ? `<strong>${estado}</strong> ` : ''}${plural(t.people.length, 'persona', 'personas')}.</p>
+            <h3>Próximos planes</h3>
+            ${planes}
+            ${verTodo}
+            ${calendario ? `<h3>Calendario del viaje</h3><ol class="calendario">${calendario}</ol>` : ''}
+        </div>
+        <div class="lateral">
+            <h3>Gastos</h3>
+            ${resumen(t)}
+            <div class="acciones"><a class="boton" href="${base}/gastos">Ver gastos</a><a class="boton" href="${base}/saldos">Ver saldos</a></div>
+        </div>
+    </section>`;
+}
+
 function vistaItinerario(t) {
     const plan = [...t.plan].sort((a, b) => a.date.localeCompare(b.date) || (a.time || '').localeCompare(b.time || ''));
     const dias = [...new Set(plan.map(p => p.date))];
-    const html = dias.map(d => `<h3><time datetime="${d}">${fechaLarga(d)}</time></h3>
+    const html = dias.map(d => `<h3 id="dia-${d}" tabindex="-1"><time datetime="${d}">${fechaLarga(d)}</time></h3>
         <ul class="lista">${plan.filter(p => p.date === d).map(p => `<li>
             <p class="fila-cabeza"><strong>${esc(p.title)}</strong>${p.time ? ` <time class="importe" datetime="${p.time}">${p.time}</time>` : ''}</p>
-            ${p.address ? `<p><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.address)}" target="_blank" rel="noopener">${esc(p.address)}<span class="sr-only"> (abre el mapa en otra pestaña)</span></a></p>` : ''}
+            ${mapa(p)}
             <div class="acciones-fila"><button type="button" class="boton-texto" data-accion="borrar-plan" data-id="${p.id}">Quitar<span class="sr-only"> «${esc(p.title)}»</span></button></div>
         </li>`).join('')}</ul>`).join('');
     return `<section aria-labelledby="t-itinerario" class="vista-dos">
@@ -345,8 +418,8 @@ function vistaItinerario(t) {
 function vistaGrupo(t) {
     const personas = t.people.map(p => `<li class="persona">
         <span class="persona-nombre"><strong>${esc(p.name)}</strong>${p.id === t.me ? ' (tú)' : ''}</span>
-        <label for="peso-${p.id}">Peso</label>
-        <input id="peso-${p.id}" class="entrada-peso" data-peso="${p.id}" inputmode="decimal" value="${numES(p.weight)}">
+        <label for="peso-${p.id}">Peso<span class="sr-only"> de ${esc(p.name)}</span></label>
+        <input id="peso-${p.id}" class="entrada-peso" data-peso="${p.id}" inputmode="decimal" value="${numES(p.weight)}" aria-describedby="peso-ayuda">
         ${p.userId ? '' : `<button type="button" class="boton-texto" data-accion="borrar-persona" data-id="${p.id}">Quitar<span class="sr-only"> a ${esc(p.name)}</span></button>`}
     </li>`).join('');
     return `<section aria-labelledby="t-grupo" class="vista-dos">
@@ -399,11 +472,11 @@ function vistaHistorial(t) {
 function ruta() {
     const u = location.hash.match(/^#\/unirse\/([A-Za-z0-9]+)/);
     if (u) return { vista: 'unirse', codigo: u[1].toUpperCase() };
-    const m = location.hash.match(/^#\/viaje\/([^/]+)(?:\/(\w+))?/);
+    const m = location.hash.match(/^#\/viaje\/([^/]+)(?:\/(\w+))?(?:\/(\d{4}-\d{2}-\d{2}))?/);
     if (!m) return { vista: 'inicio' };
     const viaje = db.trips.find(t => t.id === m[1]);
     if (viaje) viaje.me = miPersona(viaje)?.id ?? null; // "tú" en el viaje es la persona enlazada a la sesión
-    return { viaje, vista: VISTAS[m[2]] ? m[2] : 'gastos' };
+    return { viaje, vista: VISTAS[m[2]] ? m[2] : 'resumen', dia: m[3] };
 }
 
 function pintar(enfocar) {
@@ -425,12 +498,12 @@ function pintar(enfocar) {
         return;
     }
 
-    const { viaje: t, vista, codigo } = ruta();
+    const { viaje: t, vista, codigo, dia } = ruta();
     const enViaje = location.hash.startsWith('#/viaje/');
     const miembro = t && miPersona(t);
     if (vista === 'unirse') {
         const destino = db.trips.find(x => x.code === codigo);
-        if (destino && miPersona(destino)) { location.replace(`#/viaje/${destino.id}/gastos`); return; }
+        if (destino && miPersona(destino)) { location.replace(`#/viaje/${destino.id}/resumen`); return; }
     }
 
     $('#menu').innerHTML = miembro
@@ -453,22 +526,22 @@ function pintar(enfocar) {
         $('#principal').innerHTML = vistaInicio();
         document.title = 'Mis viajes · Bote';
     } else {
-        const fn = { gastos: vistaGastos, saldos: vistaSaldos, itinerario: vistaItinerario, grupo: vistaGrupo, historial: vistaHistorial }[vista];
+        const fn = { resumen: vistaResumen, gastos: vistaGastos, saldos: vistaSaldos, itinerario: vistaItinerario, grupo: vistaGrupo, historial: vistaHistorial }[vista];
         $('#principal').innerHTML = fn(t);
         document.title = `${VISTAS[vista]} · ${t.name} · Bote`;
     }
     $('#boton-gasto').hidden = !miembro || vista !== 'gastos';
     // Bajo el saldo, en el orden de lectura; en móvil sigue flotando abajo por CSS
     if (vista === 'gastos') $('#principal .lateral')?.append($('#boton-gasto'));
-    if (enfocar) $('#principal h2').focus();
+    if (enfocar) ((dia && $(`#dia-${dia}`)) || $('#principal h2')).focus();
 }
 
 function viajeActual() { return ruta().viaje; }
-function guardarYPintar(enfocarSelector) {
+// El foco va al primero de los selectores que exista; si no, al título de la vista
+function guardarYPintar(...selectores) {
     guardar();
     pintar(false);
-    const el = enfocarSelector && $(enfocarSelector);
-    (el || $('#principal h2')).focus();
+    (selectores.map(s => s && $(s)).find(Boolean) || $('#principal h2')).focus();
 }
 
 /* ---------- validación con mensajes en texto (3.3.1) ---------- */
@@ -733,6 +806,16 @@ fg.addEventListener('submit', ev => {
 
 /* ---------- acciones de las vistas (delegación de eventos) ---------- */
 let porBorrar = null;
+// Quitar planes o personas se puede deshacer desde el aviso (3.3.4), igual que borrar un gasto
+let quitado = null;
+function quitar(t, lista, item, accion, textoHistorial, msg) {
+    quitado = { viaje: t.id, lista, item, accion, i: t[lista].indexOf(item) };
+    t[lista] = t[lista].filter(x => x !== item);
+    historial(t, textoHistorial);
+    guardar();
+    pintar(false);
+    avisoDeshacer(msg, 'data-accion="deshacer-quitar"');
+}
 document.addEventListener('click', ev => {
     const cerrar = ev.target.closest('[data-cerrar]');
     if (cerrar) { cerrar.closest('dialog').close(); return; }
@@ -768,7 +851,7 @@ document.addEventListener('click', ev => {
             const p = { id: uid(), from: b.dataset.de, to: b.dataset.a, amount: Number(b.dataset.cantidad), at: new Date().toISOString() };
             t.payments.push(p);
             historial(t, `${quien(t)} marcó que ${nombre(t, p.from)} pagó ${dinero(p.amount, t.currency)} a ${nombre(t, p.to)}`);
-            guardarYPintar();
+            guardarYPintar('[data-accion="pagado"]', '[data-accion="ver-pagos"]', '[data-accion="deshacer-pago"]');
             avisar(`Pago de ${nombre(t, p.from)} a ${nombre(t, p.to)} marcado como hecho.`);
             break;
         }
@@ -776,7 +859,7 @@ document.addEventListener('click', ev => {
             const p = t.payments.find(x => x.id === b.dataset.id);
             t.payments = t.payments.filter(x => x !== p);
             historial(t, `${quien(t)} deshizo el pago de ${nombre(t, p.from)} a ${nombre(t, p.to)} (${dinero(p.amount, t.currency)})`);
-            guardarYPintar();
+            guardarYPintar('[data-accion="deshacer-pago"]', '[data-accion="pagado"]', '[data-accion="ver-pagos"]');
             avisar('Pago deshecho.');
             break;
         }
@@ -784,6 +867,12 @@ document.addEventListener('click', ev => {
             verPagos = b.getAttribute('aria-expanded') !== 'true';
             b.setAttribute('aria-expanded', verPagos);
             $('#pagos-pendientes').hidden = !verPagos;
+            break;
+        case 'orden-saldos':
+            ordenSaldos = ordenSaldos === 'desc' ? 'asc' : 'desc';
+            b.innerHTML = textoOrden();
+            $('#saldos-personas').innerHTML = listaSaldos(t, balances(t));
+            avisar(b.textContent.trim().replace(/^\W+/, ''));
             break;
         case 'imprimir': window.print(); break;
         case 'copiar': copiar($('#enlace').value, 'Enlace copiado.'); break;
@@ -799,6 +888,7 @@ document.addEventListener('click', ev => {
             const ver = campo.type === 'password';
             campo.type = ver ? 'text' : 'password';
             b.setAttribute('aria-pressed', ver); // el nombre no cambia; VoiceOver anuncia "seleccionado"
+            b.title = ver ? 'Ocultar contraseña' : 'Mostrar contraseña';
             break;
         }
         case 'borrar-persona': {
@@ -806,18 +896,22 @@ document.addEventListener('click', ev => {
             const usada = t.expenses.some(x => !x.deleted && (x.payer === p.id || x.among.includes(p.id) || x.shares[p.id] || x.amounts[p.id] || x.lines.some(l => l.among.includes(p.id))))
                 || t.payments.some(x => x.from === p.id || x.to === p.id);
             if (usada) { avisar(`No se puede quitar a ${p.name}: aparece en algún gasto o pago.`); break; }
-            t.people = t.people.filter(x => x !== p);
-            historial(t, `${quien(t)} quitó a ${p.name} del viaje`);
-            guardarYPintar('#p-nombre');
-            avisar(`${p.name} ya no está en el viaje.`);
+            quitar(t, 'people', p, 'borrar-persona', `${quien(t)} quitó a ${p.name} del viaje`, `${p.name} ya no está en el viaje.`);
             break;
         }
         case 'borrar-plan': {
             const p = t.plan.find(x => x.id === b.dataset.id);
-            t.plan = t.plan.filter(x => x !== p);
-            historial(t, `${quien(t)} quitó «${p.title}» del itinerario`);
-            guardarYPintar('#i-titulo');
-            avisar(`«${p.title}» quitado del itinerario.`);
+            quitar(t, 'plan', p, 'borrar-plan', `${quien(t)} quitó «${p.title}» del itinerario`, `«${p.title}» quitado del itinerario.`);
+            break;
+        }
+        case 'deshacer-quitar': {
+            const q = quitado, viaje = db.trips.find(x => x.id === q.viaje);
+            viaje[q.lista].splice(q.i, 0, q.item);
+            historial(viaje, q.lista === 'plan' ? `${quien(viaje)} recuperó «${q.item.title}» en el itinerario` : `${quien(viaje)} recuperó a ${q.item.name} en el viaje`);
+            quitado = null;
+            $('#aviso').textContent = '';
+            guardarYPintar(`[data-accion="${q.accion}"][data-id="${q.item.id}"]`);
+            avisar('Deshecho.');
             break;
         }
     }
@@ -835,7 +929,7 @@ $('#confirmar-si').addEventListener('click', () => {
     $('#dialogo-confirmar').close();
     guardar();
     pintar(false);
-    avisoDeshacer(t, e);
+    avisoDeshacer(`Gasto «${e.concept}» borrado.`, `data-accion="restaurar" data-id="${e.id}"`);
 });
 
 $('#boton-gasto').addEventListener('click', () => abrirGasto(viajeActual()));
@@ -912,7 +1006,7 @@ $('#principal').addEventListener('submit', async ev => {
         if (!soy) viaje.people.push(p);
         historial(viaje, `${u.name} se unió al viaje con el código${soy && p.name !== u.name ? ` (como ${p.name})` : ''}`);
         guardar();
-        location.hash = `#/viaje/${viaje.id}/gastos`;
+        location.hash = `#/viaje/${viaje.id}/resumen`;
         avisar(`Te has unido a «${viaje.name}».`);
         return;
     }
@@ -963,3 +1057,281 @@ $('#principal').addEventListener('submit', async ev => {
 
 window.addEventListener('hashchange', () => { if (location.hash !== '#principal') pintar(true); });
 pintar(false);
+
+// Viaje de ejemplo metido a mano en la app con cinco invitados; se carga cuando el navegador aún no tiene datos.
+// Para entrar como cualquiera: «Entrar como invitado» con su nombre (Antonio, Lucía, Marcos, Sara o Diego)
+function datosEjemplo() {
+    return {
+        trips: [
+            {
+                id: 'ltkdjx3v',
+                code: 'TZ5JXE',
+                name: 'Lisboa',
+                start: '2027-02-11',
+                end: '2027-02-14',
+                currency: 'EUR',
+                budget: 180000,
+                people: [
+                    { id: 'euozqy4r', name: 'Antonio', weight: 1, userId: 'wlqhp50r' },
+                    { id: '8bbrxf2a', name: 'Lucía', weight: 1, userId: 'r31ob6xb' },
+                    { id: 'sweaivi3', name: 'Marcos', weight: 1, userId: 'tekgxbp2' },
+                    { id: 'z50x7rhv', name: 'Sara', weight: 1, userId: 'xqw6nass' },
+                    { id: 'hz4izjbb', name: 'Diego', weight: 1, userId: '5mdpyqnj' },
+                ],
+                me: 'euozqy4r',
+                expenses: [
+                    {
+                        id: '25zx1852',
+                        concept: 'Apartamento en Alfama, 3 noches',
+                        amount: 31200,
+                        currency: 'EUR',
+                        rate: 1,
+                        payer: 'euozqy4r',
+                        date: '2026-11-18',
+                        mode: 'igual',
+                        among: ['euozqy4r', '8bbrxf2a', 'sweaivi3', 'z50x7rhv', 'hz4izjbb'],
+                        shares: {},
+                        amounts: {},
+                        lines: [],
+                        receipt: null,
+                        createdBy: 'Antonio',
+                        createdAt: '2026-11-30T12:52:00.700Z',
+                    },
+                    {
+                        id: 'jevgcn61',
+                        concept: 'Vuelos Madrid–Lisboa ida y vuelta (5 billetes)',
+                        amount: 44520,
+                        currency: 'EUR',
+                        rate: 1,
+                        payer: '8bbrxf2a',
+                        date: '2026-11-20',
+                        mode: 'igual',
+                        among: ['euozqy4r', '8bbrxf2a', 'sweaivi3', 'z50x7rhv', 'hz4izjbb'],
+                        shares: {},
+                        amounts: {},
+                        lines: [],
+                        receipt: null,
+                        createdBy: 'Lucía',
+                        createdAt: '2026-11-30T12:52:05.879Z',
+                    },
+                    {
+                        id: 'g98w840i',
+                        concept: 'Excursión guiada a Sintra con entradas a Pena y Regaleira (5 plazas)',
+                        amount: 32500,
+                        currency: 'EUR',
+                        rate: 1,
+                        payer: '8bbrxf2a',
+                        date: '2026-11-28',
+                        mode: 'igual',
+                        among: ['euozqy4r', '8bbrxf2a', 'sweaivi3', 'z50x7rhv', 'hz4izjbb'],
+                        shares: {},
+                        amounts: {},
+                        lines: [],
+                        receipt: null,
+                        createdBy: 'Lucía',
+                        createdAt: '2026-11-30T12:52:06.595Z',
+                    },
+                    {
+                        id: '73dljzh4',
+                        concept: 'Entradas Oceanário (4, Antonio no viene)',
+                        amount: 9600,
+                        currency: 'EUR',
+                        rate: 1,
+                        payer: 'sweaivi3',
+                        date: '2026-11-24',
+                        mode: 'igual',
+                        among: ['8bbrxf2a', 'sweaivi3', 'z50x7rhv', 'hz4izjbb'],
+                        shares: {},
+                        amounts: {},
+                        lines: [],
+                        receipt: null,
+                        createdBy: 'Marcos',
+                        createdAt: '2026-11-30T12:52:12.170Z',
+                    },
+                    {
+                        id: '9sl0vunx',
+                        concept: 'Entradas Monasterio de los Jerónimos y Torre de Belém (5)',
+                        amount: 12500,
+                        currency: 'EUR',
+                        rate: 1,
+                        payer: 'z50x7rhv',
+                        date: '2026-11-26',
+                        mode: 'igual',
+                        among: ['euozqy4r', '8bbrxf2a', 'sweaivi3', 'z50x7rhv', 'hz4izjbb'],
+                        shares: {},
+                        amounts: {},
+                        lines: [],
+                        receipt: null,
+                        createdBy: 'Sara',
+                        createdAt: '2026-11-30T12:52:16.125Z',
+                    },
+                    {
+                        id: '0d6du6m5',
+                        concept: 'Seguro de viaje para el grupo',
+                        amount: 3850,
+                        currency: 'EUR',
+                        rate: 1,
+                        payer: 'hz4izjbb',
+                        date: '2026-11-27',
+                        mode: 'igual',
+                        among: ['euozqy4r', '8bbrxf2a', 'sweaivi3', 'z50x7rhv', 'hz4izjbb'],
+                        shares: {},
+                        amounts: {},
+                        lines: [],
+                        receipt: null,
+                        createdBy: 'Diego',
+                        createdAt: '2026-11-30T12:52:21.736Z',
+                    },
+                    {
+                        id: '67uwc7b0',
+                        concept: 'Traslados en furgoneta aeropuerto–apartamento, ida y vuelta',
+                        amount: 7000,
+                        currency: 'EUR',
+                        rate: 1,
+                        payer: 'hz4izjbb',
+                        date: '2026-11-29',
+                        mode: 'igual',
+                        among: ['euozqy4r', '8bbrxf2a', 'sweaivi3', 'z50x7rhv', 'hz4izjbb'],
+                        shares: {},
+                        amounts: {},
+                        lines: [],
+                        receipt: null,
+                        createdBy: 'Diego',
+                        createdAt: '2026-11-30T12:52:22.454Z',
+                    },
+                    {
+                        id: '1cus94vp',
+                        concept: 'Señal de la reserva de cena con fado (el resto se paga allí)',
+                        amount: 5000,
+                        currency: 'EUR',
+                        rate: 1,
+                        payer: 'euozqy4r',
+                        date: '2026-11-29',
+                        mode: 'igual',
+                        among: ['euozqy4r', '8bbrxf2a', 'sweaivi3', 'z50x7rhv', 'hz4izjbb'],
+                        shares: {},
+                        amounts: {},
+                        lines: [],
+                        receipt: null,
+                        createdBy: 'Antonio',
+                        createdAt: '2026-11-30T12:52:25.601Z',
+                    },
+                ],
+                payments: [],
+                plan: [
+                    {
+                        id: 'uu50c0l6',
+                        date: '2027-02-11',
+                        time: '07:30',
+                        title: 'Quedada en el aeropuerto',
+                        address: 'Aeropuerto Adolfo Suárez Madrid-Barajas, Terminal 2',
+                    },
+                    { id: 'egbcycp5', date: '2027-02-11', time: '13:00', title: 'Entrada al apartamento', address: 'Rua dos Remédios 45, Lisboa' },
+                    { id: '3olc8c6e', date: '2027-02-11', time: '14:00', title: 'Comida en el Time Out Market (se paga allí)', address: 'Avenida 24 de Julho 49, Lisboa' },
+                    { id: 'qoa3gmxp', date: '2027-02-11', time: '21:00', title: 'Cena por el Bairro Alto (se paga allí)', address: 'Rua da Atalaia, Lisboa' },
+                    { id: 'jauobpa7', date: '2027-02-14', time: '10:00', title: 'Dejar el apartamento antes de las 10:00', address: 'Rua dos Remédios 45, Lisboa' },
+                    {
+                        id: 'updt5ush',
+                        date: '2027-02-11',
+                        time: '09:40',
+                        title: 'Vuelo Madrid–Lisboa (llega a las 10:05, hora de Lisboa)',
+                        address: 'Aeropuerto Adolfo Suárez Madrid-Barajas, Terminal 2',
+                    },
+                    {
+                        id: 'nzigdjvp',
+                        date: '2027-02-13',
+                        time: '08:45',
+                        title: 'Excursión guiada a Sintra: recogida en Marquês de Pombal',
+                        address: 'Praça Marquês de Pombal, Lisboa',
+                    },
+                    { id: 'ic6ey4if', date: '2027-02-13', time: '10:00', title: 'Visita guiada al Palacio da Pena', address: 'Estrada da Pena, Sintra' },
+                    { id: '23drbzjx', date: '2027-02-13', time: '14:30', title: 'Visita guiada a la Quinta da Regaleira', address: 'Rua Barbosa du Bocage 5, Sintra' },
+                    { id: 't2fozdho', date: '2027-02-13', time: '18:30', title: 'Vuelta de la excursión a Lisboa', address: 'Praça Marquês de Pombal, Lisboa' },
+                    { id: 'ip9zq9q8', date: '2027-02-14', time: '17:15', title: 'Vuelo Lisboa–Madrid', address: 'Aeropuerto Humberto Delgado, Lisboa' },
+                    { id: 'alqkbged', date: '2027-02-14', time: '10:30', title: 'Oceanário de Lisboa (entradas compradas)', address: 'Esplanada Dom Carlos I, Lisboa' },
+                    {
+                        id: 'woiupjs4',
+                        date: '2027-02-14',
+                        time: '10:30',
+                        title: 'Antonio: tranvía 28 hasta Prazeres (se paga allí)',
+                        address: 'Praça Martim Moniz, Lisboa',
+                    },
+                    {
+                        id: 'cdnfwkqx',
+                        date: '2027-02-11',
+                        time: '17:00',
+                        title: 'Free tour con guía por Alfama y Mouraria (propina al guía)',
+                        address: 'Praça do Comércio, Lisboa',
+                    },
+                    { id: 'k3mqga17', date: '2027-02-12', time: '09:30', title: 'Monasterio de los Jerónimos (entradas compradas)', address: 'Praça do Império, Lisboa' },
+                    { id: 'y7wkrley', date: '2027-02-12', time: '11:30', title: 'Torre de Belém (entradas compradas)', address: 'Avenida Brasília, Lisboa' },
+                    { id: 'x2kj2cig', date: '2027-02-12', time: '12:30', title: 'Pastéis de Belém (se paga allí)', address: 'Rua de Belém 84, Lisboa' },
+                    { id: '7tlda9nj', date: '2027-02-12', time: '16:00', title: 'Tuk-tuk por los miradores (se paga allí)', address: 'Largo de Santa Luzia, Lisboa' },
+                    { id: '64yllc6k', date: '2027-02-12', time: '18:00', title: 'Atardecer en el Miradouro da Senhora do Monte', address: 'Largo Monte, Lisboa' },
+                    { id: '13mbu505', date: '2027-02-11', time: '10:30', title: 'Traslado reservado al apartamento', address: 'Aeropuerto Humberto Delgado, Lisboa' },
+                    { id: 'galz20d9', date: '2027-02-14', time: '14:30', title: 'Traslado reservado al aeropuerto', address: 'Rua dos Remédios 45, Lisboa' },
+                    {
+                        id: 'klf4h1li',
+                        date: '2027-02-12',
+                        time: '21:30',
+                        title: 'Cena con fado en Alfama (señal pagada, el resto allí)',
+                        address: 'Rua de São Miguel, Lisboa',
+                    },
+                    { id: 'c17j8jre', date: '2027-02-13', time: '21:00', title: 'Cena libre (cada uno lo suyo)', address: '' },
+                ],
+                history: [
+                    { at: '2026-11-30T12:51:40.765Z', text: 'Antonio creó el viaje' },
+                    { at: '2026-11-30T12:51:41.470Z', text: 'Antonio añadió a Lucía al viaje' },
+                    { at: '2026-11-30T12:51:41.877Z', text: 'Antonio añadió a Marcos al viaje' },
+                    { at: '2026-11-30T12:51:42.281Z', text: 'Antonio añadió a Sara al viaje' },
+                    { at: '2026-11-30T12:51:42.689Z', text: 'Antonio añadió a Diego al viaje' },
+                    { at: '2026-11-30T12:52:00.700Z', text: 'Antonio añadió «Apartamento en Alfama, 3 noches» (312,00\u00a0€)' },
+                    { at: '2026-11-30T12:52:01.512Z', text: 'Antonio añadió «Quedada en el aeropuerto» al itinerario' },
+                    { at: '2026-11-30T12:52:01.918Z', text: 'Antonio añadió «Entrada al apartamento» al itinerario' },
+                    { at: '2026-11-30T12:52:02.326Z', text: 'Antonio añadió «Comida en el Time Out Market (se paga allí)» al itinerario' },
+                    { at: '2026-11-30T12:52:02.735Z', text: 'Antonio añadió «Cena por el Bairro Alto (se paga allí)» al itinerario' },
+                    { at: '2026-11-30T12:52:03.142Z', text: 'Antonio añadió «Dejar el apartamento antes de las 10:00» al itinerario' },
+                    { at: '2026-11-30T12:52:04.764Z', text: 'Lucía se unió al viaje con el código' },
+                    { at: '2026-11-30T12:52:05.879Z', text: 'Lucía añadió «Vuelos Madrid–Lisboa ida y vuelta (5 billetes)» (445,20\u00a0€)' },
+                    { at: '2026-11-30T12:52:06.595Z', text: 'Lucía añadió «Excursión guiada a Sintra con entradas a Pena y Regaleira (5 plazas)» (325,00\u00a0€)' },
+                    { at: '2026-11-30T12:52:07.404Z', text: 'Lucía añadió «Vuelo Madrid–Lisboa (llega a las 10:05, hora de Lisboa)» al itinerario' },
+                    { at: '2026-11-30T12:52:07.813Z', text: 'Lucía añadió «Excursión guiada a Sintra: recogida en Marquês de Pombal» al itinerario' },
+                    { at: '2026-11-30T12:52:08.217Z', text: 'Lucía añadió «Visita guiada al Palacio da Pena» al itinerario' },
+                    { at: '2026-11-30T12:52:08.623Z', text: 'Lucía añadió «Visita guiada a la Quinta da Regaleira» al itinerario' },
+                    { at: '2026-11-30T12:52:09.031Z', text: 'Lucía añadió «Vuelta de la excursión a Lisboa» al itinerario' },
+                    { at: '2026-11-30T12:52:09.438Z', text: 'Lucía añadió «Vuelo Lisboa–Madrid» al itinerario' },
+                    { at: '2026-11-30T12:52:11.059Z', text: 'Marcos se unió al viaje con el código' },
+                    { at: '2026-11-30T12:52:12.171Z', text: 'Marcos añadió «Entradas Oceanário (4, Antonio no viene)» (96,00\u00a0€)' },
+                    { at: '2026-11-30T12:52:12.984Z', text: 'Marcos añadió «Oceanário de Lisboa (entradas compradas)» al itinerario' },
+                    { at: '2026-11-30T12:52:13.391Z', text: 'Marcos añadió «Antonio: tranvía 28 hasta Prazeres (se paga allí)» al itinerario' },
+                    { at: '2026-11-30T12:52:15.011Z', text: 'Sara se unió al viaje con el código' },
+                    { at: '2026-11-30T12:52:16.126Z', text: 'Sara añadió «Entradas Monasterio de los Jerónimos y Torre de Belém (5)» (125,00\u00a0€)' },
+                    { at: '2026-11-30T12:52:16.939Z', text: 'Sara añadió «Free tour con guía por Alfama y Mouraria (propina al guía)» al itinerario' },
+                    { at: '2026-11-30T12:52:17.351Z', text: 'Sara añadió «Monasterio de los Jerónimos (entradas compradas)» al itinerario' },
+                    { at: '2026-11-30T12:52:17.762Z', text: 'Sara añadió «Torre de Belém (entradas compradas)» al itinerario' },
+                    { at: '2026-11-30T12:52:18.174Z', text: 'Sara añadió «Pastéis de Belém (se paga allí)» al itinerario' },
+                    { at: '2026-11-30T12:52:18.586Z', text: 'Sara añadió «Tuk-tuk por los miradores (se paga allí)» al itinerario' },
+                    { at: '2026-11-30T12:52:18.999Z', text: 'Sara añadió «Atardecer en el Miradouro da Senhora do Monte» al itinerario' },
+                    { at: '2026-11-30T12:52:20.624Z', text: 'Diego se unió al viaje con el código' },
+                    { at: '2026-11-30T12:52:21.736Z', text: 'Diego añadió «Seguro de viaje para el grupo» (38,50\u00a0€)' },
+                    { at: '2026-11-30T12:52:22.454Z', text: 'Diego añadió «Traslados en furgoneta aeropuerto–apartamento, ida y vuelta» (70,00\u00a0€)' },
+                    { at: '2026-11-30T12:52:23.261Z', text: 'Diego añadió «Traslado reservado al apartamento» al itinerario' },
+                    { at: '2026-11-30T12:52:23.670Z', text: 'Diego añadió «Traslado reservado al aeropuerto» al itinerario' },
+                    { at: '2026-11-30T12:52:25.601Z', text: 'Antonio añadió «Señal de la reserva de cena con fado (el resto se paga allí)» (50,00\u00a0€)' },
+                    { at: '2026-11-30T12:52:26.416Z', text: 'Antonio añadió «Cena con fado en Alfama (señal pagada, el resto allí)» al itinerario' },
+                    { at: '2026-11-30T12:52:26.823Z', text: 'Antonio añadió «Cena libre (cada uno lo suyo)» al itinerario' },
+                ],
+                last: { payer: 'euozqy4r', currency: 'EUR', among: null },
+                rates: {},
+            },
+        ],
+        users: [
+            { id: 'wlqhp50r', name: 'Antonio', guest: true },
+            { id: 'r31ob6xb', name: 'Lucía', guest: true },
+            { id: 'tekgxbp2', name: 'Marcos', guest: true },
+            { id: 'xqw6nass', name: 'Sara', guest: true },
+            { id: '5mdpyqnj', name: 'Diego', guest: true },
+        ],
+        session: null,
+    };
+}
