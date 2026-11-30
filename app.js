@@ -28,10 +28,21 @@ const lista = arr => arr.length < 2 ? arr.join('') : arr.slice(0, -1).join(', ')
 
 function cargar() {
     let d;
-    try { d = JSON.parse(localStorage.getItem(CLAVE)) || datosEjemplo(); } catch { d = {}; }
+    try { d = JSON.parse(localStorage.getItem(CLAVE)) || {}; } catch { d = {}; }
     d.trips ||= [];
     d.users ||= [];        // { id, name, guest } o { id, name, email, salt, hash }
     d.session ??= null;    // id del usuario que ha entrado
+    // El ejemplo se añade una vez aunque el navegador ya tuviera datos; si ya hay un invitado con ese nombre, se le enlaza a él
+    if (!d.ejemplo) {
+        const e = datosEjemplo();
+        for (const u of e.users) {
+            const ya = d.users.find(x => x.guest && x.name.toLowerCase() === u.name.toLowerCase());
+            if (ya) e.trips.forEach(t => t.people.forEach(p => { if (p.userId === u.id) p.userId = ya.id; }));
+            else d.users.push(u);
+        }
+        d.trips.push(...e.trips.filter(t => !d.trips.some(x => x.id === t.id)));
+        d.ejemplo = true;
+    }
     d.trips.forEach(t => { t.code ||= nuevoCodigo(d); }); // viajes creados antes de existir los códigos
     return d;
 }
