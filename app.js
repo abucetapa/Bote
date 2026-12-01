@@ -286,7 +286,7 @@ function itemGasto(t, e) {
     </li>`;
 }
 
-const textoOrden = () => `<span aria-hidden="true">${ordenSaldos === 'desc' ? '▼' : '▲'}</span> Orden: ${ordenSaldos === 'desc' ? 'a quien más le deben primero' : 'quien más debe primero'}`;
+const textoOrden = () => `<span aria-hidden="true">${ordenSaldos === 'desc' ? '▼' : '▲'}</span> Orden: ${ordenSaldos === 'desc' ? 'descendente' : 'ascendente'}`;
 
 function listaSaldos(t, bal) {
     const signo = ordenSaldos === 'desc' ? -1 : 1;
@@ -305,12 +305,12 @@ function vistaSaldos(t) {
     const pendientes = pagos.map(p => {
         const de = nombre(t, p.from), a = nombre(t, p.to), cifra = dinero(p.amount, t.currency);
         const msg = `Hola, ${de}. Para cerrar las cuentas de «${t.name}» te falta pagar ${cifra} a ${a}. Lo tienes todo aquí: ${enlace(t)}`;
-        return `<li>
+        return `<li class="pendiente">
             <p class="fila-cabeza"><span><strong>${esc(de)}</strong> paga a <strong>${esc(a)}</strong></span> <span class="importe">${cifra}</span></p>
             <div class="acciones-fila">
-                <button type="button" class="boton boton-pequeno" data-accion="pagado" data-de="${p.from}" data-a="${p.to}" data-cantidad="${p.amount}">Marcar como hecho<span class="sr-only">: ${esc(de)} paga ${cifra} a ${esc(a)}</span></button>
                 <a class="boton-texto" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Recordar a ${esc(de)}<span class="sr-only"> (abre WhatsApp en otra pestaña)</span></a>
             </div>
+            <button type="button" class="boton boton-primario boton-icono" data-accion="pagado" data-de="${p.from}" data-a="${p.to}" data-cantidad="${p.amount}" title="Marcar como hecho"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="sr-only">Marcar como hecho: ${esc(de)} paga ${cifra} a ${esc(a)}</span></button>
         </li>`;
     }).join('');
     return `<section aria-labelledby="t-saldos" class="vista-dos">
@@ -328,15 +328,15 @@ function vistaSaldos(t) {
             ${pagos.length ? `
             <p class="no-imprimir">
                 <button type="button" class="boton" data-accion="ver-pagos"
-                    aria-expanded="${verPagos}" aria-controls="pagos-pendientes">Calcular quién paga a quién</button>
+                    aria-expanded="${verPagos}" aria-controls="pagos-pendientes">Calcular deudas</button>
             </p>
             <div id="pagos-pendientes" ${verPagos ? '' : 'hidden'}>
-                <h3>Pagos para cerrar las cuentas</h3>
+                <h3>Pagos pendientes</h3>
                 <p>Con ${pagos.length === 1 ? 'un pago' : pagos.length + ' pagos'} queda todo saldado.</p>
                 <ol class="lista">${pendientes}</ol>
             </div>` : '<p class="vacio">No hay pagos pendientes.</p>'}
 
-            ${hechos ? `<h3>Pagos hechos</h3><ul class="lista">${hechos}</ul>` : ''}
+            ${hechos ? `<h3>Pagos realizados</h3><ul class="lista">${hechos}</ul>` : ''}
         </div>
     </section>`;
 }

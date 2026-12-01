@@ -141,6 +141,10 @@ main > section:only-child:not(.vista-dos),
 .importe { font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .detalle { color: var(--color-muted); font-size: var(--text-sm); }
 .acciones-fila { display: flex; flex-wrap: wrap; gap: 0 var(--space-md); }
+.lista > .pendiente { grid-template-columns: 1fr auto; column-gap: var(--space-lg); }
+.pendiente > :not(.boton-icono) { grid-column: 1; }
+.pendiente > .boton-icono { grid-column: 2; grid-row: 1; }
+.pendiente > .fila-cabeza { align-self: center; }
 /* Enlaces que van solos en su línea: mismo objetivo táctil de 44 px que los botones */
 .enlace-suelto { display: inline-flex; align-items: center; min-height: 2.75rem; }
 .vacio { padding: var(--space-lg); border-radius: var(--radius-well); background: var(--color-paper-2); }
@@ -184,6 +188,7 @@ form.tarjeta { max-width: 44rem; }
 .boton-primario { background: var(--color-accent); color: var(--color-accent-ink); }
 .boton-peligro { background: var(--color-error); color: var(--color-error-ink); }
 .boton-pequeno { padding: 0 var(--space-md); }
+.boton-icono { width: 2.75rem; padding: 0; }
 .boton-texto {
     display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0; border: 0;
     background: none; color: var(--color-accent); font-weight: 700; text-decoration: none; cursor: pointer;
