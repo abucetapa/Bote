@@ -830,8 +830,6 @@ function quitar(t, lista, item, accion, textoHistorial, msg) {
 document.addEventListener('click', ev => {
     const cerrar = ev.target.closest('[data-cerrar]');
     if (cerrar) { cerrar.closest('dialog').close(); return; }
-
-    // El enlace de salto no debe cambiar la ruta del hash
     if (ev.target.closest('.skip-link')) { ev.preventDefault(); $('#principal').focus(); return; }
 
     const b = ev.target.closest('[data-accion]');
@@ -1069,7 +1067,7 @@ $('#principal').addEventListener('submit', async ev => {
 window.addEventListener('hashchange', () => { if (location.hash !== '#principal') pintar(true); });
 pintar(false);
 
-// Viaje de ejemplo metido a mano en la app con cinco invitados; se carga cuando el navegador aún no tiene datos.
+// Viaje de ejemplo con cinco invitados; se carga cuando el navegador aún no tiene datos.
 // Para entrar como cualquiera: «Entrar como invitado» con su nombre (Antonio, Lucía, Marcos, Sara o Diego)
 function datosEjemplo() {
     return {
